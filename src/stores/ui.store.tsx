@@ -13,7 +13,6 @@ import {
 import { googleTranslate } from "lib/translator";
 import MiniSearch from "minisearch";
 import {
-	autorun,
 	type IReactionDisposer,
 	makeAutoObservable,
 	reaction,
@@ -95,29 +94,9 @@ export enum ScratchPadColor {
 
 const minisearch = new MiniSearch({
 	fields: ["name", "localizedName", "alias", "type"],
-	storeFields: [
-		"name",
-		"localizedName",
-		"icon",
-		"iconName",
-		"iconImage",
-		"IconComponent",
-		"color",
-		"url",
-		"preventClose",
-		"type",
-		"alias",
-		"subName",
-		"callback",
-		"metaCallback",
-		"isApplescript",
-		"text",
-		"shortcut",
-		"isFavorite",
-		"isRunning",
-		"bookmarkFolder",
-		"faviconFallback",
-	],
+	// Results are mapped back to the live items by id (see computeItems), so the index only
+	// needs ids. Live items keep fields like isRunning current without re-indexing.
+	storeFields: [],
 	tokenize: (text: string) =>
 		text
 			.normalize("NFC")
@@ -150,9 +129,16 @@ type RankedItem = Item & {
 	matchTier?: number;
 };
 
+const appsSignature = (apps: Item[]) =>
+	apps
+		.map((app) => `${app.id}\u0000${app.name}\u0000${app.localizedName ?? ""}`)
+		.join("\u0001");
+
 export const createUIStore = (root: IRootStore) => {
 	// Guards against spurious writes during hydrate/reload
 	let isHydrating = false;
+	// Signature of the last scanned app list (ids and names), to skip no-op rescans.
+	let lastAppsSignature = "";
 
 	const getSelectionCount = (item: Pick<Item, "id" | "name">) => {
 		const countById = store.frequencies[item.id];
@@ -215,6 +201,21 @@ export const createUIStore = (root: IRootStore) => {
 	const getPersistedUISnapshot = () => {
 		const snapshot: Record<string, any> = {};
 		for (const key of UI_PERSISTED_KEYS) {
+			if (key === "apps") {
+				// isRunning is reset on launch anyway; leaving it out keeps state.json from being
+				// rewritten whenever an app starts or quits.
+				snapshot.apps = store.apps.map(
+					({ id, type, url, name, localizedName, alias }) => ({
+						id,
+						type,
+						url,
+						name,
+						localizedName,
+						alias,
+					}),
+				);
+				continue;
+			}
 			snapshot[key] = toJS((store as any)[key]);
 		}
 		return snapshot;
@@ -417,6 +418,81 @@ export const createUIStore = (root: IRootStore) => {
 
 	const baseItems = createBaseItems(root);
 
+	const computeItems = (): Item[] => {
+			const allItems = [
+				...store.apps,
+				...baseItems,
+				...store.customItems,
+				...root.scripts.scripts,
+				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
+			];
+
+			// If the query is empty, return all items
+			if (!store.query) {
+				return [...allItems].sort(compareRankedItems);
+			}
+
+			if (minisearch.documentCount === 0) {
+				minisearch.addAll(allItems);
+			} else {
+				for (const item of allItems) {
+					if (!minisearch.has(item.id)) {
+						minisearch.add(item);
+					}
+				}
+			}
+
+			const liveById = new Map<string, Item>();
+			for (const item of allItems) {
+				liveById.set(item.id, item);
+			}
+			const results: RankedItem[] = [];
+			for (const hit of minisearch.search(store.query, {
+				boost: {
+					name: 2,
+				},
+				prefix: true,
+				fuzzy: true,
+			})) {
+				const item = liveById.get(hit.id);
+				if (item == null) {
+					continue;
+				}
+				results.push({ ...item, score: hit.score, matchTier: getMatchTier(item) });
+			}
+
+			results.sort(compareRankedItems);
+
+			const temporaryResultItems = store.temporaryResult
+				? [{ id: "temporary", type: ItemType.TEMPORARY_RESULT, name: "" }]
+				: [];
+
+			const finalResults: Item[] = [
+				...(CONSTANTS.LESS_VALID_URL.test(store.query)
+					? [
+							{
+								id: "open_url",
+								type: ItemType.CONFIGURATION,
+								name: "Open URL",
+								icon: "🌎",
+								callback: () => {
+									if (store.query.startsWith("https://")) {
+										Linking.openURL(store.query);
+									} else {
+										Linking.openURL(`https://${store.query}`);
+									}
+								},
+							},
+						]
+					: []),
+				...temporaryResultItems,
+				...results,
+			];
+
+			return finalResults;
+		};
+
+
 	const store = makeAutoObservable({
 		//    ____  _                              _     _
 		//   / __ \| |                            | |   | |
@@ -516,69 +592,14 @@ export const createUIStore = (root: IRootStore) => {
 			});
 		},
 		get items(): Item[] {
-			const allItems = [
-				...store.apps,
-				...baseItems,
-				...store.customItems,
-				...root.scripts.scripts,
-				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
-			];
-
-			// If the query is empty, return all items
-			if (!store.query) {
-				return [...allItems].sort(compareRankedItems);
+			const perfStart = (globalThis as any).performance.now();
+			try {
+				return computeItems();
+			} finally {
+				solNative.log(
+					`sol.perf items q="${store.query}" ${((globalThis as any).performance.now() - perfStart).toFixed(1)}ms`,
+				);
 			}
-
-			if (minisearch.documentCount === 0) {
-				minisearch.addAll(allItems);
-			} else {
-				for (const item of allItems) {
-					if (!minisearch.has(item.id)) {
-						minisearch.add(item);
-					}
-				}
-			}
-
-			const results = minisearch.search(store.query, {
-				boost: {
-					name: 2,
-				},
-				prefix: true,
-				fuzzy: true,
-			}) as unknown as RankedItem[];
-			for (const result of results) {
-				result.matchTier = getMatchTier(result);
-			}
-
-			results.sort(compareRankedItems);
-
-			const temporaryResultItems = store.temporaryResult
-				? [{ id: "temporary", type: ItemType.TEMPORARY_RESULT, name: "" }]
-				: [];
-
-			const finalResults: Item[] = [
-				...(CONSTANTS.LESS_VALID_URL.test(store.query)
-					? [
-							{
-								id: "open_url",
-								type: ItemType.CONFIGURATION,
-								name: "Open URL",
-								icon: "🌎",
-								callback: () => {
-									if (store.query.startsWith("https://")) {
-										Linking.openURL(store.query);
-									} else {
-										Linking.openURL(`https://${store.query}`);
-									}
-								},
-							},
-						]
-					: []),
-				...temporaryResultItems,
-				...results,
-			];
-
-			return finalResults;
 		},
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
@@ -844,12 +865,32 @@ export const createUIStore = (root: IRootStore) => {
 				};
 			}
 
+			const nextApps = Object.values(appsRecord);
+			const signature = appsSignature(nextApps);
+
+			// The scan runs on every show. When the same apps come back, only refresh which ones
+			// are running: replacing the list would throw away the search index, rewrite
+			// state.json and re-sort every item.
+			if (signature === lastAppsSignature) {
+				const running = new Map(nextApps.map((app) => [app.id, app.isRunning]));
+				runInAction(() => {
+					for (const app of store.apps) {
+						const isRunning = running.get(app.id) ?? false;
+						if (app.isRunning !== isRunning) {
+							app.isRunning = isRunning;
+						}
+					}
+				});
+				return;
+			}
+			lastAppsSignature = signature;
+
 			// minisearch is stupid and there is no way to remove a single item via scanning
 			// so we remove all items and add them again
 			minisearch.removeAll();
 
 			runInAction(() => {
-				store.apps = Object.values(appsRecord);
+				store.apps = nextApps;
 			});
 
 			// As a courtesy, we also remove keyboard shortcuts for applications that are no longer found
@@ -1327,9 +1368,10 @@ export const createUIStore = (root: IRootStore) => {
 	);
 
 	hydrate().then(() => {
-		configDisposer = autorun(() => {
-			getPersistedUISnapshot();
-			persistToJson();
+		// Each write reads and rewrites config.json and state.json synchronously on the JS
+		// thread, so coalesce bursts of changes (typing, selections) into one write.
+		configDisposer = reaction(getPersistedUISnapshot, persistToJson, {
+			delay: 500,
 		});
 		store.getCalendarAccess();
 		store.getAccessibilityStatus();

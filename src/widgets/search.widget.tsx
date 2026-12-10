@@ -260,6 +260,8 @@ const ItemRow = observer(({ item, index }: { item: Item; index: number }) => {
 	);
 });
 
+const NO_ITEMS: Item[] = [];
+
 const EmptyComponent = () => {
 	return (
 		<View className="flex-1 items-center justify-center">
@@ -275,7 +277,9 @@ export const SearchWidget: FC = observer(() => {
 	const focused = store.ui.focusedWidget === Widget.SEARCH;
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
-	const items = store.ui.searchItems;
+	// The list only renders with a query. Reading searchItems with an empty query would sort
+	// every item whenever the app list refreshes, which happens on every show.
+	const items = store.ui.query ? store.ui.searchItems : NO_ITEMS;
 
 	useEffect(() => {
 		if (focused && items.length && selectedIndex < items.length) {

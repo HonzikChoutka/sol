@@ -15,7 +15,6 @@ final class HotKeyManager {
   private var controlPressed = false
   private var f18Down = false
 
-  public let settingsHotKey = HotKey(key: .comma, modifiers: [.command])
   public var mainHotKey = HotKey(key: .space, modifiers: [.command])
 
   private var hotkeys: [HotKey] = []
@@ -26,12 +25,18 @@ final class HotKeyManager {
   static public let shared = HotKeyManager()
 
   private init() {
-    settingsHotKey.keyUpHandler = {
-      SolEmitter.sharedInstance.onShow(target: "SETTINGS")
-    }
     mainHotKey.keyUpHandler = PanelManager.shared.toggle
 
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+      perfMark("key \($0.keyCode)")
+      // ⌘, opens settings while the panel has focus. This used to be a global hotkey that
+      // was registered with the WindowServer on every show and unregistered on every hide.
+      if $0.keyCode == 43,
+        $0.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
+      {
+        SolEmitter.sharedInstance.onShow(target: "SETTINGS")
+        return nil
+      }
       // 36 enter
       // 123 arrow left
       // 124 arrow right

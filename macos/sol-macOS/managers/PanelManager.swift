@@ -1,4 +1,30 @@
 import Cocoa
+import os
+
+// TEMP perf probe: logs main-thread stalls and the show path.
+// Read with: log stream --predicate 'subsystem == "sol.perf"'
+let perfLog = Logger(subsystem: "sol.perf", category: "perf")
+var perfT0: CFAbsoluteTime = 0
+func perfMark(_ what: String) {
+  let ms = (CFAbsoluteTimeGetCurrent() - perfT0) * 1000
+  perfLog.log("\(what, privacy: .public) +\(ms, format: .fixed(precision: 1), privacy: .public)ms")
+}
+private var perfBusySince: CFAbsoluteTime = 0
+let perfObserver: CFRunLoopObserver = {
+  let o = CFRunLoopObserverCreateWithHandler(
+    nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0
+  ) { _, activity in
+    let now = CFAbsoluteTimeGetCurrent()
+    if activity == .afterWaiting {
+      perfBusySince = now
+    } else if perfBusySince > 0 {
+      let ms = (now - perfBusySince) * 1000
+      if ms > 8 { perfMark("main busy \(String(format: "%.1f", ms))ms") }
+    }
+  }!
+  CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+  return o
+}()
 
 enum PreferredScreen {
   case frontmost
@@ -20,11 +46,14 @@ enum PreferredScreen {
   }
 
   @objc func showWindow(target: String? = nil) {
-    HotKeyManager.shared.settingsHotKey.isPaused = false
+    _ = perfObserver
+    perfT0 = CFAbsoluteTimeGetCurrent()
+    perfMark("show: start")
 
     guard let screen = getPreferredScreen() else {
       return
     }
+    perfMark("show: screen picked")
 
     let yOffset = screen.visibleFrame.height * 0.3
     let x = screen.visibleFrame.midX - baseSize.width / 2
@@ -34,14 +63,16 @@ enum PreferredScreen {
     mainWindow.setIsVisible(true)
 
     mainWindow.makeKeyAndOrderFront(self)
+    perfMark("show: ordered front")
+    CATransaction.setCompletionBlock { perfMark("show: first commit done") }
 
     SolEmitter.sharedInstance.onShow(target: nil)
+    perfMark("show: onShow emitted")
   }
 
   @objc func hideWindow() {
     mainWindow.setIsVisible(false)
     SolEmitter.sharedInstance.onHide()
-    HotKeyManager.shared.settingsHotKey.isPaused = true
   }
 
   @objc func resetSize() {
@@ -58,6 +89,7 @@ enum PreferredScreen {
       finalHeight = Int(baseSize.height)
     }
 
+    perfMark("setHeight \(height)")
     let size = NSSize(width: Int(baseSize.width), height: finalHeight)
     // Keep layout updates on the displayed panel's screen. Re-evaluating the
     // cursor here can mix an old X coordinate with another display's Y.
@@ -111,6 +143,11 @@ enum PreferredScreen {
   }
 
   func getFrontmostScreen() -> NSScreen? {
+    // With one display there is nothing to choose, so skip the Accessibility round trip
+    // to the frontmost app (it blocks until that app answers).
+    let screens = NSScreen.screens
+    if screens.count == 1 { return screens.first }
+
     // While the panel itself is key/frontmost (e.g. typing in an already-open
     // window), fall back to its own screen instead of re-detecting, since the
     // "frontmost application" at that point is Sol itself.
