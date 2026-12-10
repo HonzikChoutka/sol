@@ -1,29 +1,27 @@
 import Cocoa
 import os
 
-// TEMP perf probe: logs main-thread stalls and the show path.
-// Read with: log stream --predicate 'subsystem == "sol.perf"'
-let perfLog = Logger(subsystem: "sol.perf", category: "perf")
-var perfT0: CFAbsoluteTime = 0
-func perfMark(_ what: String) {
-  let ms = (CFAbsoluteTimeGetCurrent() - perfT0) * 1000
-  perfLog.log("\(what, privacy: .public) +\(ms, format: .fixed(precision: 1), privacy: .public)ms")
-}
-private var perfBusySince: CFAbsoluteTime = 0
-let perfObserver: CFRunLoopObserver = {
-  let o = CFRunLoopObserverCreateWithHandler(
-    nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue, true, 0
+// Logs main-thread stalls over 50 ms, so a slow Sol leaves a trace. Read with:
+//   log show --last 1d --predicate 'subsystem == "sol.perf"'
+private let stallLog = Logger(subsystem: "sol.perf", category: "stall")
+private var busySince: CFAbsoluteTime = 0
+private let stallObserver: CFRunLoopObserver = {
+  let observer = CFRunLoopObserverCreateWithHandler(
+    nil, CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue,
+    true, 0
   ) { _, activity in
     let now = CFAbsoluteTimeGetCurrent()
     if activity == .afterWaiting {
-      perfBusySince = now
-    } else if perfBusySince > 0 {
-      let ms = (now - perfBusySince) * 1000
-      if ms > 8 { perfMark("main busy \(String(format: "%.1f", ms))ms") }
+      busySince = now
+    } else if busySince > 0 {
+      let ms = (now - busySince) * 1000
+      if ms > 50 {
+        stallLog.log("main thread busy \(Int(ms), privacy: .public) ms")
+      }
     }
   }!
-  CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
-  return o
+  CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+  return observer
 }()
 
 enum PreferredScreen {
@@ -41,19 +39,15 @@ enum PreferredScreen {
   @objc static public let shared = PanelManager()
 
   public func setRootView(_ rootView: NSView) {
+    _ = stallObserver
     mainWindow.contentView!.addSubview(rootView)
     self.rootView = rootView
   }
 
   @objc func showWindow(target: String? = nil) {
-    _ = perfObserver
-    perfT0 = CFAbsoluteTimeGetCurrent()
-    perfMark("show: start")
-
     guard let screen = getPreferredScreen() else {
       return
     }
-    perfMark("show: screen picked")
 
     let yOffset = screen.visibleFrame.height * 0.3
     let x = screen.visibleFrame.midX - baseSize.width / 2
@@ -63,11 +57,8 @@ enum PreferredScreen {
     mainWindow.setIsVisible(true)
 
     mainWindow.makeKeyAndOrderFront(self)
-    perfMark("show: ordered front")
-    CATransaction.setCompletionBlock { perfMark("show: first commit done") }
 
     SolEmitter.sharedInstance.onShow(target: nil)
-    perfMark("show: onShow emitted")
   }
 
   @objc func hideWindow() {
@@ -89,7 +80,6 @@ enum PreferredScreen {
       finalHeight = Int(baseSize.height)
     }
 
-    perfMark("setHeight \(height)")
     let size = NSSize(width: Int(baseSize.width), height: finalHeight)
     // Keep layout updates on the displayed panel's screen. Re-evaluating the
     // cursor here can mix an old X coordinate with another display's Y.

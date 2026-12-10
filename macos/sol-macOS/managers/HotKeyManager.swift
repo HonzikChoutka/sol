@@ -28,7 +28,6 @@ final class HotKeyManager {
     mainHotKey.keyUpHandler = PanelManager.shared.toggle
 
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
-      perfMark("key \($0.keyCode)")
       // ⌘, opens settings while the panel has focus. This used to be a global hotkey that
       // was registered with the WindowServer on every show and unregistered on every hide.
       if $0.keyCode == 43,

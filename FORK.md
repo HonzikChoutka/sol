@@ -7,6 +7,8 @@ Upstream: [ospfranco/sol](https://github.com/ospfranco/sol). This fork isn't mea
 - **Pinned clipboard items.** In the clipboard view, ⌘P pins or unpins the selected item. Pinned items stay at the top and are never deleted automatically.
 - **Clipboard retention.** Settings → General → *Delete unpinned clipboard items*: never, 1 day, 1 week, 1 month or 3 months, counted from when an item was last copied or pasted. Unpinned items are pruned on launch, on every copy, and hourly.
 - **Batched history writes.** History is written to the Keychain at most once a second instead of on every change.
+- **Faster to open and type in.** Showing the panel no longer re-registers the ⌘, hotkey with the WindowServer or (with one display) asks the frontmost app for its window over Accessibility. The app rescan on every show only refreshes running state unless the app list changed, so the search index survives. UI state is saved at most every 500 ms. The JS bundle ships as Hermes bytecode (upstream ships source), which cuts memory by about 80 MB.
+- **Stall log.** Main-thread stalls over 50 ms are logged: `log show --last 1d --predicate 'subsystem == "sol.perf"'`.
 - **No auto-updates.** Sparkle is off, so upstream releases can't replace this build.
 
 ## Build and install

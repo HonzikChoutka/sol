@@ -94,7 +94,7 @@ export enum ScratchPadColor {
 
 const minisearch = new MiniSearch({
 	fields: ["name", "localizedName", "alias", "type"],
-	// Results are mapped back to the live items by id (see computeItems), so the index only
+	// Results are mapped back to the live items by id (see the items getter), so the index only
 	// needs ids. Live items keep fields like isRunning current without re-indexing.
 	storeFields: [],
 	tokenize: (text: string) =>
@@ -418,81 +418,6 @@ export const createUIStore = (root: IRootStore) => {
 
 	const baseItems = createBaseItems(root);
 
-	const computeItems = (): Item[] => {
-			const allItems = [
-				...store.apps,
-				...baseItems,
-				...store.customItems,
-				...root.scripts.scripts,
-				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
-			];
-
-			// If the query is empty, return all items
-			if (!store.query) {
-				return [...allItems].sort(compareRankedItems);
-			}
-
-			if (minisearch.documentCount === 0) {
-				minisearch.addAll(allItems);
-			} else {
-				for (const item of allItems) {
-					if (!minisearch.has(item.id)) {
-						minisearch.add(item);
-					}
-				}
-			}
-
-			const liveById = new Map<string, Item>();
-			for (const item of allItems) {
-				liveById.set(item.id, item);
-			}
-			const results: RankedItem[] = [];
-			for (const hit of minisearch.search(store.query, {
-				boost: {
-					name: 2,
-				},
-				prefix: true,
-				fuzzy: true,
-			})) {
-				const item = liveById.get(hit.id);
-				if (item == null) {
-					continue;
-				}
-				results.push({ ...item, score: hit.score, matchTier: getMatchTier(item) });
-			}
-
-			results.sort(compareRankedItems);
-
-			const temporaryResultItems = store.temporaryResult
-				? [{ id: "temporary", type: ItemType.TEMPORARY_RESULT, name: "" }]
-				: [];
-
-			const finalResults: Item[] = [
-				...(CONSTANTS.LESS_VALID_URL.test(store.query)
-					? [
-							{
-								id: "open_url",
-								type: ItemType.CONFIGURATION,
-								name: "Open URL",
-								icon: "🌎",
-								callback: () => {
-									if (store.query.startsWith("https://")) {
-										Linking.openURL(store.query);
-									} else {
-										Linking.openURL(`https://${store.query}`);
-									}
-								},
-							},
-						]
-					: []),
-				...temporaryResultItems,
-				...results,
-			];
-
-			return finalResults;
-		};
-
-
 	const store = makeAutoObservable({
 		//    ____  _                              _     _
 		//   / __ \| |                            | |   | |
@@ -592,14 +517,77 @@ export const createUIStore = (root: IRootStore) => {
 			});
 		},
 		get items(): Item[] {
-			const perfStart = (globalThis as any).performance.now();
-			try {
-				return computeItems();
-			} finally {
-				solNative.log(
-					`sol.perf items q="${store.query}" ${((globalThis as any).performance.now() - perfStart).toFixed(1)}ms`,
-				);
+			const allItems = [
+				...store.apps,
+				...baseItems,
+				...store.customItems,
+				...root.scripts.scripts,
+				...(store.showInAppBrowserBookMarks ? store.bookmarks : []),
+			];
+
+			// If the query is empty, return all items
+			if (!store.query) {
+				return [...allItems].sort(compareRankedItems);
 			}
+
+			if (minisearch.documentCount === 0) {
+				minisearch.addAll(allItems);
+			} else {
+				for (const item of allItems) {
+					if (!minisearch.has(item.id)) {
+						minisearch.add(item);
+					}
+				}
+			}
+
+			const liveById = new Map<string, Item>();
+			for (const item of allItems) {
+				liveById.set(item.id, item);
+			}
+			const results: RankedItem[] = [];
+			for (const hit of minisearch.search(store.query, {
+				boost: {
+					name: 2,
+				},
+				prefix: true,
+				fuzzy: true,
+			})) {
+				const item = liveById.get(hit.id);
+				if (item == null) {
+					continue;
+				}
+				results.push({ ...item, score: hit.score, matchTier: getMatchTier(item) });
+			}
+
+			results.sort(compareRankedItems);
+
+			const temporaryResultItems = store.temporaryResult
+				? [{ id: "temporary", type: ItemType.TEMPORARY_RESULT, name: "" }]
+				: [];
+
+			const finalResults: Item[] = [
+				...(CONSTANTS.LESS_VALID_URL.test(store.query)
+					? [
+							{
+								id: "open_url",
+								type: ItemType.CONFIGURATION,
+								name: "Open URL",
+								icon: "🌎",
+								callback: () => {
+									if (store.query.startsWith("https://")) {
+										Linking.openURL(store.query);
+									} else {
+										Linking.openURL(`https://${store.query}`);
+									}
+								},
+							},
+						]
+					: []),
+				...temporaryResultItems,
+				...results,
+			];
+
+			return finalResults;
 		},
 		get searchItems(): Item[] {
 			return store.items.filter((item) => !store.isItemDisabled(item.id));
