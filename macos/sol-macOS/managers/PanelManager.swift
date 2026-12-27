@@ -38,6 +38,8 @@ enum PreferredScreen {
 
   @objc static public let shared = PanelManager()
 
+  var isPanelVisible: Bool { mainWindow.isVisible }
+
   public func setRootView(_ rootView: NSView) {
     _ = stallObserver
     mainWindow.contentView!.addSubview(rootView)

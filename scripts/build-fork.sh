@@ -58,4 +58,8 @@ if [ "${1:-}" = "--install" ]; then
   cp -R "$app" /Applications/Sol.app
   open /Applications/Sol.app
   echo "Installed to /Applications/Sol.app"
+  # Catches a leak brought back by an upstream merge. Startup settles first.
+  echo "Checking for leaks (about a minute)..."
+  sleep 8
+  scripts/check-leaks.sh
 fi

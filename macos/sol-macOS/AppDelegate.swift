@@ -81,7 +81,12 @@ class AppDelegate: RCTAppDelegate {
 
     mediaKeyForwarder = MediaKeyForwarder()
 
-    PanelManager.shared.showWindow()
+    LeakGuard.shared.start()
+
+    // Restarted in the background by LeakGuard: come back without popping up.
+    if !CommandLine.arguments.contains(LeakGuard.relaunchedArgument) {
+      PanelManager.shared.showWindow()
+    }
   }
 
   func checkForUpdates() {

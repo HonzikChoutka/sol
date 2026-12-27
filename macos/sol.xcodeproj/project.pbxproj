@@ -52,6 +52,7 @@
 		70A25D472D33B4D600165270 /* HotKeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D462D33B4D300165270 /* HotKeyManager.swift */; };
 		70A25D492D33B9CF00165270 /* ToastManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D482D33B9C500165270 /* ToastManager.swift */; };
 		70A25D4B2D33E15E00165270 /* StatusBarItemManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */; };
+		E7A500012D33E15E00165270 /* LeakGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A500022D33E15800165270 /* LeakGuard.swift */; };
 		70A25D4C2D3A000000165270 /* StatusBarCalendarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */; };
 		70AAC12029F7AB9B004AD3E7 /* GradientView.m in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC11F29F7AB9B004AD3E7 /* GradientView.m */; };
 		70AAC12229F7AC17004AD3E7 /* GradientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70AAC12129F7AC17004AD3E7 /* GradientView.swift */; };
@@ -132,6 +133,7 @@
 		70A25D462D33B4D300165270 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
 		70A25D482D33B9C500165270 /* ToastManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastManager.swift; sourceTree = "<group>"; };
 		70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarItemManager.swift; sourceTree = "<group>"; };
+		E7A500022D33E15800165270 /* LeakGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeakGuard.swift; sourceTree = "<group>"; };
 		70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarCalendarManager.swift; sourceTree = "<group>"; };
 		70AAC11F29F7AB9B004AD3E7 /* GradientView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GradientView.m; sourceTree = "<group>"; };
 		70AAC12129F7AC17004AD3E7 /* GradientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientView.swift; sourceTree = "<group>"; };
@@ -259,6 +261,7 @@
 			isa = PBXGroup;
 			children = (
 				70A25D4A2D33E15800165270 /* StatusBarItemManager.swift */,
+				E7A500022D33E15800165270 /* LeakGuard.swift */,
 				70A25D4D2D3A000000165270 /* StatusBarCalendarManager.swift */,
 				70A25D482D33B9C500165270 /* ToastManager.swift */,
 				70A25D462D33B4D300165270 /* HotKeyManager.swift */,
@@ -605,6 +608,7 @@
 				70E80B63294C719C0094F1B5 /* CGImage.swift in Sources */,
 				7071D43727B3211700F8A4DC /* DarkMode.swift in Sources */,
 				70A25D4B2D33E15E00165270 /* StatusBarItemManager.swift in Sources */,
+				E7A500012D33E15E00165270 /* LeakGuard.swift in Sources */,
 				70A25D4C2D3A000000165270 /* StatusBarCalendarManager.swift in Sources */,
 				700F266D29F52A25002CA8F1 /* CAGradiendLayer.swift in Sources */,
 				70B927632930AEEA00F883A0 /* ToastView.swift in Sources */,
