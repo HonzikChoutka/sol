@@ -43,8 +43,16 @@ app="$DERIVED_DATA/Build/Products/Release/Sol.app"
 echo "Built: $app"
 
 if [ "${1:-}" = "--install" ]; then
+  # `quit app` can do nothing and still report success, and `open` below would then just bring
+  # the old process forward. So make sure it is gone before replacing the app.
   osascript -e 'quit app "Sol"' 2>/dev/null || true
+  for _ in $(seq 1 10); do pgrep -x sol >/dev/null || break; sleep 0.5; done
+  pkill -TERM -x sol || true
   for _ in $(seq 1 20); do pgrep -x sol >/dev/null || break; sleep 0.5; done
+  if pgrep -x sol >/dev/null; then
+    echo "Sol is still running and won't quit. Nothing was installed." >&2
+    exit 1
+  fi
   # Keep the official build the first time, to roll back with:
   #   rm -rf /Applications/Sol.app && cp -R ~/.local/share/sol-fork/Sol-upstream.app /Applications/Sol.app
   backup="$HOME/.local/share/sol-fork/Sol-upstream.app"

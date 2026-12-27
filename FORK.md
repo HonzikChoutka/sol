@@ -37,7 +37,7 @@ After the first install, macOS treats this build as a different app:
 - Grant Accessibility (and Calendar) again in System Settings → Privacy & Security.
 - Allow Keychain access once ("Always Allow") so the fork can read your existing clipboard history.
 
-`--install` ends with `scripts/check-leaks.sh`, which fails if the new build gains ports while idle.
+`--install` makes sure the old Sol has really quit, and ends with `scripts/check-leaks.sh`, which fails if the old process is still the one running, if Sol holds over 2,000 ports, or if it gains ports while idle.
 
 ## Tests
 
